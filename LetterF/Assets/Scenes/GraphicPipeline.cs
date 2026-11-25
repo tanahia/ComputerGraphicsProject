@@ -1,13 +1,16 @@
 
 using NUnit.Framework;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UIElements;
 using static UnityEditor.Searcher.SearcherWindow.Alignment;
 
 public class GraphicsPipeline : MonoBehaviour
 {
     public Texture2D texture;
     public Outcode outcode;
+    public GameObject screenGO;
     void Start()
     {
         Model myModel = new Model();
@@ -119,19 +122,101 @@ public class GraphicsPipeline : MonoBehaviour
         Vector2 lineStart11 = new Vector2(-1, 2);
         Vector2 lineEnd11 = new Vector2(1, 3);
 
-        print("Line: ("+lineStart1+", "+lineEnd1+") - "+LineClip(ref lineStart1, ref lineEnd1));
-        print("Line: ("+lineStart2+", "+lineEnd2+") - "+LineClip(ref lineStart2, ref lineEnd2));
-        print("Line: ("+lineStart3+", "+lineEnd3+") - "+LineClip(ref lineStart3, ref lineEnd3));
-        print("Line: ("+lineStart4+", "+lineEnd4+") - "+LineClip(ref lineStart4, ref lineEnd4));
-        print("Line: ("+lineStart5+", "+lineEnd5+") - "+LineClip(ref lineStart5, ref lineEnd5));
-        print("Line: ("+lineStart6+", "+lineEnd6+") - "+LineClip(ref lineStart6, ref lineEnd6));
-        print("Line: ("+lineStart7+", "+lineEnd7+") - "+LineClip(ref lineStart7, ref lineEnd7));
-        print("Line: ("+lineStart8+", "+lineEnd8+") - "+LineClip(ref lineStart8, ref lineEnd8));
-        print("Line: ("+lineStart9+", "+lineEnd9+") - "+LineClip(ref lineStart9, ref lineEnd9));
-        print("Line: (" + lineStart10 + ", " + lineEnd10 + ") - " + LineClip(ref lineStart10, ref lineEnd10));
-        print("Line: (" + lineStart11 + ", " + lineEnd11 + ") - " + LineClip(ref lineStart11, ref lineEnd11));
+        //print("Line: ("+lineStart1+", "+lineEnd1+") - "+LineClip(ref lineStart1, ref lineEnd1));
+       // print("Line: ("+lineStart2+", "+lineEnd2+") - "+LineClip(ref lineStart2, ref lineEnd2));
+       // print("Line: ("+lineStart3+", "+lineEnd3+") - "+LineClip(ref lineStart3, ref lineEnd3));
+       // print("Line: ("+lineStart4+", "+lineEnd4+") - "+LineClip(ref lineStart4, ref lineEnd4));
+       // print("Line: ("+lineStart5+", "+lineEnd5+") - "+LineClip(ref lineStart5, ref lineEnd5));
+       // print("Line: ("+lineStart6+", "+lineEnd6+") - "+LineClip(ref lineStart6, ref lineEnd6));
+       // print("Line: ("+lineStart7+", "+lineEnd7+") - "+LineClip(ref lineStart7, ref lineEnd7));
+       // print("Line: ("+lineStart8+", "+lineEnd8+") - "+LineClip(ref lineStart8, ref lineEnd8));
+       // print("Line: ("+lineStart9+", "+lineEnd9+") - "+LineClip(ref lineStart9, ref lineEnd9));
+       // print("Line: (" + lineStart10 + ", " + lineEnd10 + ") - " + LineClip(ref lineStart10, ref lineEnd10));
+       // print("Line: (" + lineStart11 + ", " + lineEnd11 + ") - " + LineClip(ref lineStart11, ref lineEnd11));
+
+        Texture2D screen = new Texture2D(1024, 1024);
+
+       /* List<Vector2Int> testRast = bresh(new Vector2Int(1023, 1023), new Vector2Int(0,0));
+        foreach(Vector2Int p in testRast)
+        {
+            //print(p);
+            screen.SetPixel(p.x, p.y, Color.red);
+
+        }
+
+        screenGO.GetComponent<Renderer>().material.mainTexture = screen;
+        screen.Apply();*/
+    }
+    public Vector4 Proj(Vector4 v)
+    {
+        return new Vector4(v.x / v.w, v.y / v.w, v.z, v.w);
+    }
+    public Vector2Int Pixelaze(Vector4 v)
+    {
+        return new Vector2Int(Mathf.RoundToInt((v.x+1)/2 * 1023), Mathf.RoundToInt((v.y+1)/2 * 1023));
+    }
+    public List< Vector2Int> bresh(Vector2Int s,Vector2Int e)
+    {
+        print(s);
+        print(e);
+        int dx = e.x - s.x;
+        if(dx<0) return bresh(e, s);
+        int dy = e.y - s.y;
+        if(dy < 0) return NegY(bresh(NegY(s), NegY(e)));
+        if(dy>dx) return SwapXY(bresh(SwapXY(s), SwapXY(e)));
+
+        int negative = 2 * (dy - dx);
+        int positive = 2 * dy;
+        int p= 2 * dy - dx;
+        int y = s.y;
+        List<Vector2Int> points = new List<Vector2Int>();
+        for (int x = s.x; x <= e.x; x++)
+        {
+           points.Add(new Vector2Int(x, y));
+            if(p < 0)
+            {
+                p += positive;
+            }
+            else
+            {
+                y++;
+                p += negative;
+            }
+        }
+        return points;
+    }
+
+    private List<Vector2Int> SwapXY(List<Vector2Int> vector2Ints)
+    {
+        List<Vector2Int> swapped = new List<Vector2Int>();
+        foreach (Vector2Int p in vector2Ints)
+        {
+            swapped.Add(SwapXY(p));
+        }
+        return swapped;
 
     }
+    private Vector2Int SwapXY(Vector2Int s)
+    {
+        return new Vector2Int(s.y, s.x);
+    }
+
+
+    private List<Vector2Int> NegY(List<Vector2Int> vector2Ints)
+    {
+        List<Vector2Int> result = new List<Vector2Int>();
+        foreach (Vector2Int v in vector2Ints)
+        {
+            result.Add(NegY(v));
+        }
+        return result;
+    }
+
+    private Vector2Int NegY(Vector2Int s)
+    {
+       return new Vector2Int(s.x, -s.y);
+    }
+
     public bool LineClip(ref Vector2 start, ref Vector2 end)
     {
         Outcode startCode = new Outcode(start);
@@ -204,7 +289,7 @@ public class GraphicsPipeline : MonoBehaviour
     private List<Vector4> MatrixTransform(Matrix4x4 matrix, List<Vector4> verts)
     {
         List<Vector4> hold = new List<Vector4>();
-        foreach (Vector3 v in verts)
+        foreach (Vector4 v in verts)
         {
             hold.Add(matrix * v);
 
@@ -228,5 +313,51 @@ public class GraphicsPipeline : MonoBehaviour
         }
     }
 
+    public void Update()
+    {
+        Matrix4x4 world = Matrix4x4.TRS(new Vector3(0, 0, 10), Quaternion.identity, new Vector3(1, 1, 1));
+        Matrix4x4 view = Matrix4x4.LookAt(Vector3.zero, new Vector3(0, 0, 1), Vector3.up);
+        Matrix4x4 project = Matrix4x4.Perspective(90, 1, 0.1f, 100);
 
+        Matrix4x4 super = project * view * world;
+        Model myModel = new Model();
+
+        List<Vector3> vertices = myModel.vertices;
+        List<Vector4> verts = Homog(vertices);
+
+        List<Vector4> transformed = MatrixTransform(super, verts);
+        List<Vector2Int> pixels = new List<Vector2Int>();
+
+        foreach (Vector4 v in transformed)
+        {
+            Vector4 projected = Proj(v);
+            Vector2Int pixel = Pixelaze(projected);
+            pixels.Add(pixel);
+
+        }
+
+        Vector3Int face = myModel.faces[0];
+        Vector2Int v1 = pixels[face.x];
+        Vector2Int v2 = pixels[face.y];
+        Vector2Int v3 = pixels[face.z];
+        Texture2D screen = new Texture2D(1024, 1024);
+
+        DrawLine(screen, v1, v2);
+        DrawLine(screen, v2, v3);
+        DrawLine(screen, v3, v1);
+
+        screenGO.GetComponent<Renderer>().material.mainTexture = screen;
+        screen.Apply();
+    }
+
+    private void DrawLine(Texture2D screen, Vector2Int s, Vector2Int e)
+    {
+        List<Vector2Int> testRast = bresh(s, e);
+        foreach (Vector2Int p in testRast)
+        {
+            //print(p);
+            screen.SetPixel(p.x, p.y, Color.red);
+
+        }
+    }
 }
