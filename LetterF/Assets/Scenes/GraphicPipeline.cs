@@ -335,19 +335,21 @@ public class GraphicsPipeline : MonoBehaviour
             pixels.Add(pixel);
 
         }
-
-        Vector3Int face = myModel.faces[0];
-        Vector2Int v1 = pixels[face.x];
-        Vector2Int v2 = pixels[face.y];
-        Vector2Int v3 = pixels[face.z];
         Texture2D screen = new Texture2D(1024, 1024);
+        for (int i = 0; i < myModel.faces.Count; i++)
+        {
 
-        DrawLine(screen, v1, v2);
-        DrawLine(screen, v2, v3);
-        DrawLine(screen, v3, v1);
-
-        screenGO.GetComponent<Renderer>().material.mainTexture = screen;
+            Vector3Int face = myModel.faces[i];
+            Vector2Int v1 = pixels[face.x];
+            Vector2Int v2 = pixels[face.y];
+            Vector2Int v3 = pixels[face.z];
+            DrawLine(screen, v1, v2);
+            DrawLine(screen, v2, v3);
+            DrawLine(screen, v3, v1);
+        }
         screen.Apply();
+        screenGO.GetComponent<Renderer>().material.mainTexture = screen;
+        
     }
 
     private void DrawLine(Texture2D screen, Vector2Int s, Vector2Int e)
