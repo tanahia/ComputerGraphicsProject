@@ -2,6 +2,7 @@
 using NUnit.Framework;
 using System;
 using System.Collections.Generic;
+using UnityEditor.Rendering;
 using UnityEngine;
 using UnityEngine.UIElements;
 using static UnityEditor.Searcher.SearcherWindow.Alignment;
@@ -9,7 +10,9 @@ using static UnityEditor.Searcher.SearcherWindow.Alignment;
 public class GraphicsPipeline : MonoBehaviour
 {
     public Texture2D texture;
+    public float angle;
     public Outcode outcode;
+    Texture2D screen;
     public GameObject screenGO;
     void Start()
     {
@@ -157,8 +160,8 @@ public class GraphicsPipeline : MonoBehaviour
     }
     public List< Vector2Int> bresh(Vector2Int s,Vector2Int e)
     {
-        print(s);
-        print(e);
+        //print(s);
+        //print(e);
         int dx = e.x - s.x;
         if(dx<0) return bresh(e, s);
         int dy = e.y - s.y;
@@ -248,7 +251,7 @@ public class GraphicsPipeline : MonoBehaviour
             // clip with top edge, y=1
             start.x = start.x + (1 - start.y) / m;
             start.y = 1;
-            print("Clipping with top edge: " + new Vector2(start.x, start.y));
+            //print("Clipping with top edge: " + new Vector2(start.x, start.y));
             return LineClip(ref start, ref end);
         }
         if(startCode.down)
@@ -256,7 +259,7 @@ public class GraphicsPipeline : MonoBehaviour
             // clip with bottom edge, y=-1
             start.x = start.x + (-1 - start.y) / m;
             start.y = -1;
-            print("Clipping with bottom edge: "+new Vector2(start.x, start.y));
+           // print("Clipping with bottom edge: "+new Vector2(start.x, start.y));
             return LineClip(ref start, ref end);
         }
         if (startCode.right)
@@ -264,7 +267,7 @@ public class GraphicsPipeline : MonoBehaviour
             // clip with right edge, x=1
             start.y = start.y + (1 - start.x) * m;
             start.x = 1;
-            print("Clipping with right edge: " + new Vector2(start.x, start.y));
+           // print("Clipping with right edge: " + new Vector2(start.x, start.y));
             return LineClip(ref start, ref end);
         }
         if (startCode.left)
@@ -272,7 +275,7 @@ public class GraphicsPipeline : MonoBehaviour
             // clip with left edge, x=-1
             start.y = start.y + (-1 - start.x) * m;
             start.x = -1;
-            print("Clipping with left edge: " + new Vector2(start.x, start.y));
+            //print("Clipping with left edge: " + new Vector2(start.x, start.y));
             return LineClip(ref start, ref end);
         }
         return false;
@@ -314,8 +317,10 @@ public class GraphicsPipeline : MonoBehaviour
     }
 
     public void Update()
-    {
-        Matrix4x4 world = Matrix4x4.TRS(new Vector3(0, 0, 10), Quaternion.identity, new Vector3(1, 1, 1));
+    { 
+        angle += 1f;
+        Matrix4x4 translate = Matrix4x4.TRS(new Vector3(0, 4, 10), Quaternion.identity, new Vector3(1, 1, 1));
+        Matrix4x4 world = Matrix4x4.TRS(new Vector3(0, 0, 0), Quaternion.AngleAxis(angle, new Vector3(0, 0, 1).normalized), new Vector3(1, 1, 1))*translate;
         Matrix4x4 view = Matrix4x4.LookAt(Vector3.zero, new Vector3(0, 0, 1), Vector3.up);
         Matrix4x4 project = Matrix4x4.Perspective(90, 1, 0.1f, 100);
 
@@ -327,29 +332,66 @@ public class GraphicsPipeline : MonoBehaviour
 
         List<Vector4> transformed = MatrixTransform(super, verts);
         List<Vector2Int> pixels = new List<Vector2Int>();
+        List<Vector2> lineClips = new List<Vector2>();
+
 
         foreach (Vector4 v in transformed)
         {
             Vector4 projected = Proj(v);
-            Vector2Int pixel = Pixelaze(projected);
-            pixels.Add(pixel);
+            // Vector2Int pixel = Pixelaze(projected);
+            // pixels.Add(pixel);
+            lineClips.Add(new Vector2(projected.x, projected.y));//store the projected coordinates for line clipping
 
         }
-        Texture2D screen = new Texture2D(1024, 1024);
+        //destroying texture to avoid memory leak
+        if (screen != null)
+        {
+            Destroy(screen);
+        }
+
+        screen = new Texture2D(1024, 1024);
+
+        //Converting the pixel coordinates to projected coordinates
+        for (int j = 0; j < pixels.Count; j++)
+        {
+            lineClips.Add(new Vector2(pixels[j].x, pixels[j].y));
+        }
+
         for (int i = 0; i < myModel.faces.Count; i++)
         {
-
             Vector3Int face = myModel.faces[i];
-            Vector2Int v1 = pixels[face.x];
-            Vector2Int v2 = pixels[face.y];
-            Vector2Int v3 = pixels[face.z];
-            DrawLine(screen, v1, v2);
-            DrawLine(screen, v2, v3);
-            DrawLine(screen, v3, v1);
+
+            //Getting the projected coordinates of the vertices of face for line clipping
+            Vector2 v1 = lineClips[face.x];
+            Vector2 v2 = lineClips[face.y];
+            Vector2 v3 = lineClips[face.z];
+            print(transformed[face.x]);
+
+            Vector4 t1 = transformed[face.x];
+            Vector4 t2 = transformed[face.y];
+            Vector4 t3 = transformed[face.z];
+
+            //Clipping the lines of the triangle and drawing them if they are within the viewport
+            if (LineClip(ref v1, ref v2))
+            {
+
+                //Converting the clipped coordinates to pixel coordinates and drawing the line
+                DrawLine(screen, Pixelaze(new Vector4(v1.x, v1.y, 0, 1)), Pixelaze(new Vector4(v2.x, v2.y, 0, 1)));
+            }
+            if (LineClip(ref v2, ref v3) )
+            {
+                //Converting the clipped coordinates to pixel coordinates and drawing the line
+                DrawLine(screen, Pixelaze(new Vector4(v2.x, v2.y, 0, 1)), Pixelaze(new Vector4(v3.x, v3.y, 0, 1)));
+            }
+            if (LineClip(ref v3, ref v1) )
+            {
+                //Converting the clipped coordinates to pixel coordinates and drawing the line
+                DrawLine(screen, Pixelaze(new Vector4(v3.x, v3.y, 0, 1)), Pixelaze(new Vector4(v1.x, v1.y, 0, 1)));
+            }
+
         }
         screen.Apply();
         screenGO.GetComponent<Renderer>().material.mainTexture = screen;
-        
     }
 
     private void DrawLine(Texture2D screen, Vector2Int s, Vector2Int e)
