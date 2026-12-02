@@ -17,11 +17,11 @@ public class GraphicsPipeline : MonoBehaviour
     void Start()
     {
         Model myModel = new Model();
-        myModel.CreateUnityGameObject(texture);
+       // myModel.CreateUnityGameObject(texture);
 
         List<Vector3> verts3 = myModel.vertices;
         List<Vector4> verts = Homog(verts3);
-        //Display(verts);
+       // Display(verts);
         //First Transformation
         //Rotation by 3 degrees about (21, 2, 2).normalized
         Vector3 axis = (new Vector3(21, 2, 2).normalized);
@@ -32,7 +32,7 @@ public class GraphicsPipeline : MonoBehaviour
         //Display(rotationMatrix);
 
         List<Vector4> imageAfterRotation = MatrixTransform(rotationMatrix, verts);
-        // Display(imageAfterRotation);
+        //Display(imageAfterRotation);
 
         //2nd Transformation Scale by (3,5,2)
         Matrix4x4 scaleMatrix = Matrix4x4.TRS(
@@ -43,7 +43,7 @@ public class GraphicsPipeline : MonoBehaviour
         //Display(scaleMatrix);
 
         List<Vector4> imageAfterScale = MatrixTransform(scaleMatrix, imageAfterRotation);
-        // Display(imageAfterScale);
+       // Display(imageAfterScale);
         Matrix4x4 translationMatrix = Matrix4x4.TRS(
              new Vector3(-2, 0, 3),
              Quaternion.identity,
@@ -54,18 +54,18 @@ public class GraphicsPipeline : MonoBehaviour
         //Display(imageAfterTranslation);
         Matrix4x4 singleMatrixOfTransformation = translationMatrix * scaleMatrix * rotationMatrix;
 
-      // Display(singleMatrixOfTransformation);
+       //Display(singleMatrixOfTransformation);
 
         List<Vector4> imageAfterTransformation = MatrixTransform(singleMatrixOfTransformation, verts);
-      // Display(imageAfterTransformation);
+      //Display(imageAfterTransformation);
 
         Vector3 camPosition = new Vector3(23, 5, 52);
         Vector3 camLookAt = new Vector3(2, 3, 2);
-        Vector3 camUp = new Vector3(3, 2, 21);
+        Vector3 camUp = new Vector3(3, 2, 21).normalized;
 
-        Matrix4x4 viewingMatrix = Matrix4x4.LookAt(camPosition, camLookAt, Vector3.up);
+        Matrix4x4 viewingMatrix = Matrix4x4.LookAt(camPosition, camLookAt, camUp);
 
-       //  Display(viewingMatrix);
+         //Display(viewingMatrix);
 
         List<Vector4> imageAfterViewingMatrix = MatrixTransform(viewingMatrix, imageAfterTranslation);
 
@@ -74,6 +74,18 @@ public class GraphicsPipeline : MonoBehaviour
         List<Vector4> imageAfterSingleMatrix = MatrixTransform(singleMatrixOfTransformation, verts);
 
         //Display(imageAfterSingleMatrix);
+
+        Matrix4x4 projectionMatrix = Matrix4x4.Perspective(90, 1, 0.1f, 100);
+        //Display(projectionMatrix);
+
+        List<Vector4> imageAfterProjection = MatrixTransform(projectionMatrix, imageAfterViewingMatrix);
+        //Display(imageAfterProjection);
+
+        Matrix4x4 singleEverythingMatrix = projectionMatrix * viewingMatrix * singleMatrixOfTransformation;
+        //Display(singleEverythingMatrix);
+
+        List<Vector4> imageAfterEverythingMatrix = MatrixTransform(singleEverythingMatrix, verts);
+        Display(imageAfterEverythingMatrix);
 
         //Test Outcodes
         Outcode oc1 = new Outcode(new Vector2(-1, 1.5f));
@@ -315,11 +327,27 @@ public class GraphicsPipeline : MonoBehaviour
             }
         }
     }
+    void AddLineToRanges(RangeX[] ranges, Vector2Int s, Vector2Int e)
+    {
+        //calcuklates pixels between starting and ending points
+        List<Vector2Int> points = bresh(s, e);
+
+        foreach (Vector2Int p in points)
+        {
+            //check wheteher y is within screen
+            if (p.y >= 0 && p.y < 1024)
+            {
+                ranges[p.y].AddPoint(p.x);//adds the x coordinate to the range for that y coordinate
+            }
+        }
+    }
+
+    
 
     public void Update()
     { 
         angle += 1f;
-        Matrix4x4 translate = Matrix4x4.TRS(new Vector3(0, 4, 10), Quaternion.identity, new Vector3(1, 1, 1));
+        Matrix4x4 translate = Matrix4x4.TRS(new Vector3(0, 3, 10), Quaternion.identity, new Vector3(1, 1, 1));
         Matrix4x4 world = Matrix4x4.TRS(new Vector3(0, 0, 0), Quaternion.AngleAxis(angle, new Vector3(0, 0, 1).normalized), new Vector3(1, 1, 1))*translate;
         Matrix4x4 view = Matrix4x4.LookAt(Vector3.zero, new Vector3(0, 0, 1), Vector3.up);
         Matrix4x4 project = Matrix4x4.Perspective(90, 1, 0.1f, 100);
@@ -333,7 +361,7 @@ public class GraphicsPipeline : MonoBehaviour
         List<Vector4> transformed = MatrixTransform(super, verts);
         List<Vector2Int> pixels = new List<Vector2Int>();
         List<Vector2> lineClips = new List<Vector2>();
-
+        
 
         foreach (Vector4 v in transformed)
         {
@@ -365,28 +393,71 @@ public class GraphicsPipeline : MonoBehaviour
             Vector2 v1 = lineClips[face.x];
             Vector2 v2 = lineClips[face.y];
             Vector2 v3 = lineClips[face.z];
-            print(transformed[face.x]);
+            //print(transformed[face.x]);
 
             Vector4 t1 = transformed[face.x];
             Vector4 t2 = transformed[face.y];
             Vector4 t3 = transformed[face.z];
 
+            //ranges for faces
+            RangeX[] ranges = new RangeX[1024];
+
+            for (int y = 0; y < ranges.Length; y++)
+            {
+                ranges[y] = new RangeX();
+            }
+
             //Clipping the lines of the triangle and drawing them if they are within the viewport
             if (LineClip(ref v1, ref v2))
             {
 
+                Vector2Int p1 = Pixelaze(new Vector4(v1.x, v1.y, 0, 1));
+                Vector2Int p2 = Pixelaze(new Vector4(v2.x, v2.y, 0, 1));
+
+                DrawLine(screen, p1, p2);
+                AddLineToRanges(ranges, p1, p2);
+
+
+
                 //Converting the clipped coordinates to pixel coordinates and drawing the line
-                DrawLine(screen, Pixelaze(new Vector4(v1.x, v1.y, 0, 1)), Pixelaze(new Vector4(v2.x, v2.y, 0, 1)));
+                //DrawLine(screen, Pixelaze(new Vector4(v1.x, v1.y, 0, 1)), Pixelaze(new Vector4(v2.x, v2.y, 0, 1)));
             }
             if (LineClip(ref v2, ref v3) )
             {
+                //convert to pixel coordinates and draw the line
+                Vector2Int p2 = Pixelaze(new Vector4(v2.x, v2.y, 0, 1));
+                Vector2Int p3 = Pixelaze(new Vector4(v3.x, v3.y, 0, 1));
+
+                DrawLine(screen, p2, p3);
+                AddLineToRanges(ranges, p2, p3);
+
+
                 //Converting the clipped coordinates to pixel coordinates and drawing the line
-                DrawLine(screen, Pixelaze(new Vector4(v2.x, v2.y, 0, 1)), Pixelaze(new Vector4(v3.x, v3.y, 0, 1)));
+                // DrawLine(screen, Pixelaze(new Vector4(v2.x, v2.y, 0, 1)), Pixelaze(new Vector4(v3.x, v3.y, 0, 1)));
             }
             if (LineClip(ref v3, ref v1) )
             {
+
+                Vector2Int p3 = Pixelaze(new Vector4(v3.x, v3.y, 0, 1));
+                Vector2Int p1 = Pixelaze(new Vector4(v1.x, v1.y, 0, 1));
+
+                DrawLine(screen, p3, p1);
+                AddLineToRanges(ranges, p3, p1);
+
+
+
                 //Converting the clipped coordinates to pixel coordinates and drawing the line
-                DrawLine(screen, Pixelaze(new Vector4(v3.x, v3.y, 0, 1)), Pixelaze(new Vector4(v1.x, v1.y, 0, 1)));
+                //DrawLine(screen, Pixelaze(new Vector4(v3.x, v3.y, 0, 1)), Pixelaze(new Vector4(v1.x, v1.y, 0, 1)));
+            }
+            //Filling the face using the ranges calculated from the lines
+            for (int y = 0; y < ranges.Length; y++)
+            {
+
+                for (int x = ranges[y].start; x <= ranges[y].end; x++)
+                {
+                    if (ranges[y].start != -1)
+                        screen.SetPixel(x, y, Color.red);
+                }
             }
 
         }
